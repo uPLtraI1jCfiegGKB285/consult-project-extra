@@ -61,6 +61,32 @@
   (add-to-list 'embark-keymap-alist '(project embark-project-map))
   (add-to-list 'embark-keymap-alist '(project-file consult-project-extra-embark-project-file-map)))
 
+(defun consult-project-extra--sort-files-dirs (files)
+  "Sort FILES so files appear before directories at each level, alphabetically.
+FILES is a list of cons cells (relative-path . absolute-path)."
+  (sort files
+        (lambda (a b)
+          (let* ((path-a (car a))
+                 (path-b (car b))
+                 (parts-a (split-string path-a "/" t))
+                 (parts-b (split-string path-b "/" t))
+                 (depth-a (length parts-a))
+                 (depth-b (length parts-b)))
+            ;; Compare component by component
+            (cl-loop for i from 0 below (min depth-a depth-b)
+                     for comp-a = (nth i parts-a)
+                     for comp-b = (nth i parts-b)
+                     for a-is-last = (= i (1- depth-a))
+                     for b-is-last = (= i (1- depth-b))
+                     ;; At this level, if one is a file (last component) and other isn't,
+                     ;; file comes first
+                     if (and a-is-last (not b-is-last)) return t
+                     if (and b-is-last (not a-is-last)) return nil
+                     ;; Otherwise compare alphabetically
+                     if (not (string= comp-a comp-b)) return (string< comp-a comp-b)
+                     ;; Continue to next component if equal
+                     finally return (< depth-a depth-b))))))
+
 (defun consult-project-extra--project-with-root (root)
   "Return the project for a given project ROOT."
   (project--find-in-directory root))
@@ -131,7 +157,9 @@ When no project is found and MAY-PROMPT is non-nil ask the user."
           :history   file-name-history
           :action    consult--file-action
           :new       consult-project-extra--find-with-concat-root
-          :items     (lambda () (consult-project-extra--project-files (consult--project-root)))))
+          :items     (lambda ()
+                       (consult-project-extra--sort-files-dirs
+                        (consult-project-extra--project-files (consult--project-root))))))
 
 (defvar consult-project-extra--source-project
   '(:name "Known Project"
